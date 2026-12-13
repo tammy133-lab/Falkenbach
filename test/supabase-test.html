@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Stall Falkenbach – Verbindungstest</title><style>
+*{box-sizing:border-box}body{font:16px system-ui,sans-serif;background:#f2f4ef;color:#223429;margin:0;padding:24px 16px}main{max-width:480px;margin:auto}h1{font-size:26px;margin:6px 0}h2{font-size:19px}small{color:#536559}section{background:white;border:1px solid #d6ddd4;border-radius:16px;padding:20px;margin-top:18px}label{display:block;font-weight:600;margin:14px 0 6px}input,button{font:inherit;width:100%;padding:13px;border-radius:9px}input{border:1px solid #aeb9af}button{background:#365c43;color:white;border:0;margin-top:16px;font-weight:600}button:disabled{opacity:.5}#status{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.ok{color:#245837}.bad{color:#9e2929}.muted{color:#536559;font-size:14px} [hidden]{display:none!important}
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body><main><small>FALKENBACH-TEST · Nur Verbindungstest</small><h1>Stall Falkenbach</h1><p>Wir prüfen Anmeldung und Datenbankrolle. Es werden keine Stalldaten verändert.</p><section><h2>Administrator-Testkonto</h2><form id="login" hidden><label for="email">E-Mail-Adresse</label><input id="email" type="email" autocomplete="username" required><label for="password">Passwort</label><input id="password" type="password" autocomplete="current-password" required><button id="submit">Anmelden und prüfen</button><button type="button" id="forgot" style="background:#e8eee8;color:#365c43">Passwort vergessen?</button></form><form id="recovery" hidden><h2>Neues Passwort festlegen</h2><label for="newPassword">Neues Passwort (mindestens 12 Zeichen)</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" required><label for="repeatPassword">Neues Passwort wiederholen</label><input id="repeatPassword" type="password" autocomplete="new-password" minlength="12" required><button id="savePassword">Passwort speichern</button></form><button id="logout" hidden>Abmelden</button><p class="muted">Verwende das Passwort des Testbenutzers, nicht das Datenbankpasswort.</p></section><section><h2>Testergebnis</h2><div id="status" role="status" aria-live="polite">Noch nicht angemeldet.</div></section><p class="muted">TEST-Version 2 · Keine dauerhafte Speicherung des Login-Tokens im Browser. Keine LIVE-Datenbank. Dies ist noch nicht die vollständige Stall-App.</p></main><script>
+'use strict';
+const el=id=>document.getElementById(id);let db;
+const initialHash=new URLSearchParams(location.hash.slice(1));
+const initialQuery=new URLSearchParams(location.search);
+const recoveryLink=initialHash.get('type')==='recovery';
+const linkError=initialHash.has('error')||initialHash.has('error_code')||initialQuery.has('error')||initialQuery.has('error_code');
+let recovering=false;
+const redirectTo=location.origin+location.pathname;
+function clearLink(){if(location.hash||location.search)history.replaceState(null,'',location.pathname);}
+function showRecovery(){recovering=true;el('login').hidden=true;el('recovery').hidden=false;el('logout').hidden=true;status('Der Rücksetzlink wurde erkannt. Bitte ein neues Passwort eingeben.');}
+function showLogin(){recovering=false;el('recovery').hidden=true;el('login').hidden=false;el('logout').hidden=true;}
+
+const status=(s,bad=false)=>{el('status').textContent=s;el('status').className=bad?'bad':'ok'};
+try{db=window.supabase.createClient('https://brdwdnxxefphsoujusqe.supabase.co','sb_publishable_4a7HuCu88xQ-WbRBxSdh6w_eZKc7tOH',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:true,flowType:'implicit'}})}catch(e){status('Die Supabase-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.',true);el('submit').disabled=true;}
+if(db){
+ db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'&&session){showRecovery();clearLink();}});
+ (async()=>{try{const {data,error}=await db.auth.getSession();if(error)throw error;
+ if(recovering)return;
+ if(recoveryLink&&data.session){showRecovery();clearLink();return;}
+ if(data.session)await db.auth.signOut({scope:'local'});
+ showLogin();if(linkError||recoveryLink){clearLink();status('Der Rücksetzlink ist ungültig oder abgelaufen. Bitte einen neuen Link anfordern.',true);}
+ }catch(e){showLogin();clearLink();status('Der Rücksetzlink konnte nicht geprüft werden. Bitte erneut anfordern.',true);}})();
+}
+el('forgot').addEventListener('click',async()=>{
+ if(!db||recovering)return;
+ if(!el('email').reportValidity())return;
+ if(location.protocol!=='https:'||location.hostname!=='tammy133-lab.github.io'||!location.pathname.startsWith('/Falkenbach/')){status('Bitte zuerst die veröffentlichte GitHub-Pages-Testdatei öffnen. Von einer lokalen Vorschau können keine Rücksetzlinks angefordert werden.',true);return;}
+ el('forgot').disabled=true;el('submit').disabled=true;
+ try{const {error}=await db.auth.resetPasswordForEmail(el('email').value.trim(),{redirectTo});if(error)throw error;status('Falls ein Konto zu dieser Adresse existiert, wurde eine E-Mail zum Zurücksetzen angefordert. Bitte auch den Spamordner prüfen.');}catch(e){status('Die E-Mail konnte nicht angefordert werden. Bitte Adresse, Redirect-Einstellungen und Versandlimit prüfen.',true);}finally{el('forgot').disabled=false;el('submit').disabled=false;}
+});
+el('recovery').addEventListener('submit',async e=>{
+ e.preventDefault();if(!db||!recovering)return;
+ const password=el('newPassword').value;if(password.length<12||password!==el('repeatPassword').value){status('Bitte mindestens 12 Zeichen verwenden und beide Passwörter identisch eingeben.',true);return;}
+ el('savePassword').disabled=true;
+ try{const {data,error}=await db.auth.getUser();if(error||!data.user)throw error||new Error('Keine gültige Sitzung');
+ const result=await db.auth.updateUser({password});if(result.error)throw result.error;
+ el('recovery').reset();clearLink();
+ const signout=await db.auth.signOut({scope:'global'});if(signout.error){el('recovery').hidden=true;recovering=false;el('logout').hidden=false;status('Passwort gespeichert. Andere Sitzungen konnten nicht bestätigt abgemeldet werden. Bitte abmelden und erneut öffnen.',true);return;}
+ showLogin();el('login').reset();status('✓ Passwort gespeichert. Bitte jetzt mit dem neuen Passwort anmelden.');
+ }catch(e){status('Passwort konnte nicht gespeichert werden. Bitte Passwortanforderungen und Gültigkeit des Links prüfen.',true);}finally{el('savePassword').disabled=false;}
+});
+el('login').addEventListener('submit',async e=>{e.preventDefault();if(!db||recovering||el('forgot').disabled)return;el('submit').disabled=true;el('forgot').disabled=true;status('Anmeldung wird geprüft …');let signedIn=false;try{const {data,error}=await db.auth.signInWithPassword({email:el('email').value.trim(),password:el('password').value});if(error)throw error;signedIn=true;el('password').value='';el('login').hidden=true;el('logout').hidden=false;status('✓ Anmeldung erfolgreich.\nStallzuordnung wird geprüft …');const result=await db.from('stable_members').select('stable_id,role').eq('user_id',data.user.id);if(result.error)throw result.error;const rows=result.data||[];if(!rows.length){status('✓ Anmeldung erfolgreich.\n⚠ Keine sichtbare Stallzuordnung. Mitgliedschaft und Zugriffsregeln (RLS) prüfen.',true);return;}let messages=['✓ Anmeldung erfolgreich.'];let isAdmin=false;for(const row of rows){const admin=row.role==='admin';isAdmin ||=admin;messages.push((admin?'✓ Administratorrolle bestätigt':'• Rolle: '+row.role)+'\nStall-ID: '+row.stable_id);const stall=await db.from('stables').select('name').eq('id',row.stable_id).maybeSingle();if(stall.error)messages.push('⚠ Stallname nicht abrufbar: '+stall.error.message);else if(stall.data)messages.push('Stall: '+stall.data.name);const groups=await db.from('stable_groups').select('name').eq('stable_id',row.stable_id).order('name');if(groups.error)messages.push('⚠ Gruppen nicht abrufbar: '+groups.error.message);else messages.push('Sichtbare Gruppen: '+(groups.data.map(g=>g.name).join(', ')||'keine'));}if(!isAdmin)messages.push('⚠ Keine Administratorrolle gefunden.');status(messages.join('\n'),!isAdmin||messages.some(x=>x.startsWith('⚠')));}catch(err){status((signedIn?'✓ Anmeldung erfolgreich.\n⚠ Datenbankprüfung fehlgeschlagen: ':'Anmeldung fehlgeschlagen: ')+(err.message||'Unbekannter Fehler'),true);}finally{el('password').value='';el('submit').disabled=false;el('forgot').disabled=false;}});
+el('logout').addEventListener('click',async()=>{el('logout').disabled=true;try{const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;el('login').reset();showLogin();status('Abgemeldet.');}catch(e){status('Abmeldung fehlgeschlagen: '+e.message,true);}finally{el('logout').disabled=false;}});
+</script></body></html>
