@@ -30,3 +30,37 @@ body:has(.calroot) .demo{background:#f2f4ef;border-radius:4px}
 [hidden]{display:none!important} #authGate{max-width:480px;margin:0 auto;padding:24px 16px 40px} #authGate h1{font-size:26px} #authGate label{font-size:15px} #authGate input{padding:13px} #authGate button{min-height:44px} #authStatus{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5} #authGate .auth-note{font-size:13px;color:var(--muted)} #connectedBar{margin:8px 0;padding:10px;border:1px solid #c8deca;background:#e8f2e8;border-radius:10px} #connectedSummary{overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px} #connectedBar button{margin-top:8px} #authGate .card{padding:18px} #authGate .brandline{color:var(--green);font-weight:700;letter-spacing:.04em;font-size:12px} #demoShell[hidden]{display:none!important}
 
 .avatar10,.avatarPlaceholder10{width:36px;height:36px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}.messagePhotos10{display:flex;align-items:center;gap:8px;margin:6px 0}.profileImage10{width:112px;height:112px;object-fit:cover;border-radius:12px}.avatarPlaceholder10{background:#e8eee8}.card[hidden]{display:none!important}
+
+@media(max-width:420px){nav button{min-width:0;font-size:10px;padding:4px 1px;overflow-wrap:anywhere;line-height:1.15}}
+.horseFile10>button.full{margin-top:8px;display:block;width:100%;text-align:left}
+
+/* Pferdeakte: gut erkennbare, getrennte Bereiche und mobile Bedienflächen. */
+.horseFile10{background:transparent;border:0;padding:4px 0;margin:6px 0 20px}
+.horseFile10>h2{font-size:26px;margin:12px 0;overflow-wrap:anywhere}
+.horseFile10>.hf-photo{display:block;width:132px;height:132px;object-fit:cover;border-radius:16px;margin:12px 0;border:1px solid var(--line)}
+.horseFile10 .hf-back{width:auto;text-align:left;background:#fff;margin:3px 0 16px}
+.horseFile10 .hf-horse{padding:16px;min-height:60px;border-radius:14px;margin:12px 0;font-size:17px}
+.horseFile10 .hf-section{background:#fff;border:1px solid #d5ded2;border-radius:15px;margin:14px 0;padding:0 15px;overflow-wrap:anywhere}
+.horseFile10 .hf-section>summary{min-height:58px;padding:12px 0;font-size:17px;line-height:1.35;color:var(--green);align-items:center;flex-wrap:wrap;gap:5px 12px}
+.horseFile10 .hf-section>summary:after{font-size:22px;margin-left:auto}
+.horseFile10 .hf-section[open]>summary{margin-bottom:12px;border-bottom:1px solid var(--line)}
+.horseFile10 .hf-section[open]{padding-bottom:18px}
+.horseFile10 .hf-section form{margin:12px 0 4px;display:grid;gap:10px}
+.horseFile10 .hf-section label{margin:0;font-size:15px;line-height:1.4}
+.horseFile10 .hf-section input:not([type=checkbox]),.horseFile10 .hf-section select,.horseFile10 .hf-section textarea{margin-top:5px;padding:12px;font-size:16px}
+.horseFile10 .hf-section textarea{min-height:90px}
+.horseFile10 .hf-section button{min-height:44px;white-space:normal}
+.horseFile10 .hf-section p{padding:8px 0;border-bottom:1px solid #edf0ea;margin:0 0 8px;line-height:1.5}
+.horseFile10 .hf-section p button{display:block;margin-top:8px}
+.horseFile10 .hf-choice{display:flex;align-items:center;gap:10px;min-height:44px;text-align:left;overflow-wrap:anywhere}
+.horseFile10 .hf-choice input[type=checkbox]{width:21px;height:21px;flex-shrink:0;accent-color:var(--green)}
+.horseFile10 .hf-category-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.horseFile10 .hf-category-row .hf-choice{flex:1;min-width:120px}
+.horseFile10 .hf-category-actions{display:flex;gap:6px;flex-wrap:wrap}
+.horseFile10 .hf-category-actions button{padding:7px 10px;min-width:44px;font-size:14px}
+.horseFile10 .hf-add-category{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+.horseFile10 .hf-view-options{border-top:1px solid var(--line);padding-top:16px}
+.horseFile10 .hf-export{margin:28px 0 16px;padding:16px;background:#fff;border:1px solid var(--line);border-radius:15px}
+.horseFile10 .hf-export h3{margin:0 0 6px}
+.horseFile10 .hf-status{margin:12px 0;font-size:14px}
+@media(max-width:420px){nav{gap:2px;padding-left:2px;padding-right:2px}nav button{font-size:10px;line-height:1.2;min-height:52px;overflow-wrap:normal;hyphens:auto}nav button span{font-size:19px}}
