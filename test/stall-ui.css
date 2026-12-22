@@ -64,3 +64,5 @@ body:has(.calroot) .demo{background:#f2f4ef;border-radius:4px}
 .horseFile10 .hf-export h3{margin:0 0 6px}
 .horseFile10 .hf-status{margin:12px 0;font-size:14px}
 @media(max-width:420px){nav{gap:2px;padding-left:2px;padding-right:2px}nav button{font-size:10px;line-height:1.2;min-height:52px;overflow-wrap:normal;hyphens:auto}nav button span{font-size:19px}}
+
+.calendar-response10{border-top:1px solid #ccd7cf;margin:12px 0;padding-top:10px}.calendar-response10 button{min-height:44px}.calendar-response10 p{margin:6px 0}#calTargets10 .check{min-height:44px;display:flex;align-items:center;gap:8px}

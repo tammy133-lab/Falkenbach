@@ -12,3 +12,9 @@ async function compressProfile10(file){
  }finally{if(img&&typeof img.close==='function')img.close();if(url)URL.revokeObjectURL(url)}
 }
 function horseDue10(d){const events=Array.isArray(d.events)?d.events:[], result=events.filter(e=>e.planned&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)).map(e=>({...e}));for(const [cat,it] of Object.entries(d.intervals||{})){if(!Number.isInteger(it.days)||it.days<=0||result.some(e=>e.category===cat))continue;let last=events.filter(e=>e.category===cat&&!e.planned&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a,b)=>b.date.localeCompare(a.date))[0];if(!last)continue;let dt=new Date(last.date+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()+it.days);if(!Number.isFinite(+dt))continue;result.push({id:'interval-'+cat,category:cat,date:dt.toISOString().slice(0,10),description:'Wiederholungsintervall',planned:true,derived:true})}return result.sort((a,b)=>a.date.localeCompare(b.date))}
+
+// Separate read-only projection from the authorized horse-file RPC; never persisted in medical data.
+function horseCalendarAppointments10(items){
+ if(!Array.isArray(items))return null;
+ return items.filter(x=>x&&x.status==='yes'&&typeof x.title==='string'&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x=>({date:x.date,title:x.title})).sort((a,b)=>a.date.localeCompare(b.date));
+}
