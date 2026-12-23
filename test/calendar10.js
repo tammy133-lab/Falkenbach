@@ -2,7 +2,8 @@
 (function(root){
 'use strict';
 const adminMode=!!document.getElementById('demoShell');
-const labels={self:'Nur für mich',person:'Einzelne Personen',group:'Gruppe',horse:'Pferdebesitzer',all:'Gesamter Stall'};
+const labels={self:'Nur für mich',person:'Einzelne Personen',group:'Gruppe',owners:'Pferdebesitzer',horse:'Frühere Pferdeeinladung',all:'Gesamter Stall'};
+const types=['Stallgemeinschaft','Gewicht','Impfungen','Tierarzt','Hufpflege','Schmied','Zahnarzt','Osteopathie','Training','Fütterung','Medikamente','Krankheit / Verletzung','Sonstiges','Arbeitseinsatz','Veranstaltung','Reitlehrer / Ausbilder'];
 const states={yes:'Angenommen',maybe:'Offen',no:'Abgelehnt'};
 const idOK=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(v);
 let data=null,generation=0,pending=false,loading=false,error='Kalender wird geladen …',last=0;
@@ -23,17 +24,21 @@ const quoted=x=>JSON.stringify(String(x));
 const action=(t,js,cls='mini')=>'<button type="button" class="'+cls+'" onclick="'+esc(js)+'">'+esc(t)+'</button>';
 function eventCard(e){
  let out='<div class="alert neutral"><small>'+esc(labels[e.scope]||e.scope)+' · '+esc(e.type)+'</small><h3>'+esc(e.title)+'</h3><p>'+esc(e.date)+' · '+esc(e.time)+' Uhr</p><p>'+esc(e.text)+'</p>';
+ if(e.scope==='self'&&e.creator&&Array.isArray(e.privateHorses)&&e.privateHorses.length)out+='<p><b>Zugeordnete Pferde:</b> '+e.privateHorses.map(h=>esc(h.name)).join(', ')+'</p>';
  if(e.deadline)out+='<small>Rückmeldefrist: '+esc(e.deadline)+'</small>';
  for(const m of e.mine){
  const who=m.horse?(m.horseName||'Pferd')+' · '+(m.primary?'Hauptbesitzer':'Mitbesitzer'):'Meine Rückmeldung';
- out+='<div class="calendar-response10"><b>'+esc(who)+'</b><p>'+esc(states[m.answer]||'Offen')+(m.horse?' · Pferdestatus: '+esc(states[m.status]||'Offen'):'')+(!m.required&&m.horse?' · Keine weitere Rückmeldung erforderlich':'')+'</p><div class="row wrap">';
+ out+='<div class="calendar-response10"><b>'+esc(who)+'</b><p>'+esc(states[m.answer]||'Offen')+(m.horse?' · Pferdestatus: '+esc(states[m.status]||'Offen'):'')+(!m.required&&(m.horse||m.answer==='maybe')?' · Keine weitere Rückmeldung erforderlich':'')+'</p><div class="row wrap">';
  for(const [v,t] of Object.entries(states))out+=action(t,'calendar10.respond('+quoted(e.id)+','+quoted(m.horse)+','+quoted(v)+')','mini '+(m.answer===v?'primary':''));
  out+='</div></div>';
  }
- if(e.creator){
+ if(Array.isArray(data?.ownHorses)&&data.ownHorses.length&&e.scope!=='self'&&e.scope!=='horse'&&(e.creator||e.mine.some(m=>!m.horse)))out+=action('Eigene Pferde hinzufügen','calendar10.attachForm('+quoted(e.id)+')','mini full');
+ if(e.creator&&e.scope!=='self'){
  out+='<details><summary>Rückmeldungen der Empfänger ('+e.recipients.filter(x=>x.required).length+' offen)</summary>';
- for(const r of e.recipients)out+='<p>'+esc(r.name||'Unbekannt')+(r.horse?' · '+esc(r.horseName)+' ('+(r.primary?'Hauptbesitzer':'Mitbesitzer')+')':'')+' · '+esc(states[r.answer])+(r.horse?' · Pferd: '+esc(states[r.status]):'')+(!r.required&&r.horse?' · keine Pflicht':'')+'</p>';
- out+='</details><div class="row wrap">'+action('Bearbeiten','calendar10.form('+quoted(e.id)+')')+action('Termin absagen','calendar10.cancel('+quoted(e.id)+')')+'</div>';
+ for(const r of e.recipients)out+='<p>'+esc(r.name||'Unbekannt')+(r.horse?' · '+esc(r.horseName)+' ('+(r.primary?'Hauptbesitzer':'Mitbesitzer')+')':'')+' · '+esc(states[r.answer])+(r.horse?' · Pferd: '+esc(states[r.status]):'')+(!r.required&&(r.horse||r.answer==='maybe')?' · keine Pflicht':'')+'</p>';
+ out+='</details>';
+ }
+ if(e.creator){out+='<div class="row wrap">'+action('Bearbeiten','calendar10.form('+quoted(e.id)+')')+action('Termin absagen','calendar10.cancel('+quoted(e.id)+')')+'</div>';
  }
  if(e.response==='yes')out+=action('Einmalig als ICS exportieren','calendar10.exportOne('+quoted(e.id)+')');
  return out+'</div>';
@@ -50,20 +55,37 @@ function form(id){
  if(!data||!active())return;
  const event=id?events().find(x=>x.id===id&&x.creator):null;if(id&&!event||!id&&!data.canCreate)return;
  const e=event||{type:'Stallgemeinschaft',title:'',date:today(),time:'17:00',text:'',deadline:'',scope:'self'};
- modal(event?'Termin bearbeiten':'Neuer Termin', '<form id="calForm10"><label>Terminart<select name="type">'+['Stallgemeinschaft','Hufschmied','Tierarzt','Pferdewaage','Arbeitseinsatz','Reitlehrer / Ausbilder','Sonstiges'].map(t=>'<option '+(t===e.type?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><label>Titel<input name="title" required maxlength="200" value="'+esc(e.title)+'"></label><div class="grid"><label>Datum<input name="date" type="date" required value="'+esc(e.date)+'"></label><label>Uhrzeit<input name="time" type="time" required value="'+esc(e.time)+'"></label></div>'+
- (event?'<p>Empfängerkreis: '+esc(labels[e.scope])+' (bleibt erhalten)</p>':'<label>Empfängerkreis<select name="scope" id="calScope10">'+Object.entries(labels).map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select></label><div id="calTargets10"></div>')+
- '<label>Beschreibung<textarea name="text" maxlength="4000" rows="3">'+esc(e.text)+'</textarea></label><label>Rückmeldefrist (optional)<input name="deadline" type="date" value="'+esc(e.deadline||'')+'"></label><p id="calError10" role="status"></p><button class="primary full">Termin speichern</button></form>');
+ const typeOptions=[...new Set([...types,...(Array.isArray(data.customCategories)?data.customCategories.filter(x=>typeof x==='string'&&x.length<=80):[]),e.type])];
+ const freshScopes=Array.isArray(data.ownerPeople)?Object.entries(labels).filter(([v])=>v!=='horse'):Object.entries(labels).filter(([v])=>v!=='owners'&&v!=='horse');
+ modal(event?'Termin bearbeiten':'Neuer Termin', '<form id="calForm10"><label>Terminart<select name="type">'+typeOptions.map(t=>'<option '+(t===e.type?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><label>Titel<input name="title" required maxlength="200" value="'+esc(e.title)+'"></label><div class="grid"><label>Datum<input name="date" type="date" required value="'+esc(e.date)+'"></label><label>Uhrzeit<input name="time" type="time" required value="'+esc(e.time)+'"></label></div>'+
+ (event?'<p>Empfängerkreis: '+esc(labels[e.scope])+' (bleibt erhalten)</p>':'<label>Empfängerkreis<select name="scope" id="calScope10">'+freshScopes.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select></label><div id="calTargets10"></div>')+
+ ((!event||e.scope==='self')?'<div id="calOwnHorses10"></div>':'')+'<label>Beschreibung<textarea name="text" maxlength="4000" rows="3">'+esc(e.text)+'</textarea></label><label>Rückmeldefrist (optional)<input name="deadline" type="date" value="'+esc(e.deadline||'')+'"></label><p id="calError10" role="status"></p><button class="primary full">Termin speichern</button></form>');
  const f=$('calForm10');
- const targets=()=>{const v=$('calScope10').value,items=v==='person'?data.people:v==='horse'?data.horses:v==='group'?data.groups.map(g=>({id:g,name:g})):[];let str='';
- if(v==='horse')str='<p>Nur aktuelle Haupt- und Mitbesitzer der ausgewählten Pferde werden eingeladen.</p>';
- if(['person','horse','group'].includes(v))str+=items.length?items.map(x=>'<label class="check"><input name="target" type="'+(v==='group'?'radio':'checkbox')+'" value="'+esc(x.id)+'"> '+esc(x.name)+'</label>').join(''):'<p>Keine berechtigten Empfänger.</p>';
- $('calTargets10').innerHTML=str;};
+ if(!event||e.scope==='self')$('calOwnHorses10').innerHTML=horsePicker(event?.privateHorses||[],'Bei „Nur für mich“ bleibt die Zuordnung privat. Bei Einladungen gilt die Auswahl als Zusage für diese Pferde.');
+ const targets=()=>{const v=$('calScope10').value,items=v==='person'?data.people:v==='owners'?data.ownerPeople:v==='group'?data.groups.map(g=>({id:g,name:g})):[];let str='';
+ if(v==='owners')str='<p>Wähle die Personen aus. Jede eingeladene Person ordnet ihre Pferde bei Bedarf selbst zu.</p>';
+ if(['person','owners','group'].includes(v))str+=items.length?(v==='owners'?'<label class="check"><input type="checkbox" id="calAllOwners10"> Alle Pferdebesitzer auswählen</label>':'')+items.map(x=>'<label class="check"><input name="target" type="'+(v==='group'?'radio':'checkbox')+'" value="'+esc(x.id)+'"> '+esc(x.name)+'</label>').join(''):'<p>Keine berechtigten Empfänger.</p>';
+ $('calTargets10').innerHTML=str;
+ if(v==='owners'&&$('calAllOwners10')){const all=$('calAllOwners10');all.onchange=()=>{for(const cb of f.querySelectorAll('input[name="target"]'))cb.checked=all.checked;};for(const cb of f.querySelectorAll('input[name="target"]'))cb.onchange=()=>{all.checked=[...f.querySelectorAll('input[name="target"]')].every(x=>x.checked);};}
+ };
  if(!event){$('calScope10').onchange=targets;targets();}
- f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f),payload=Object.fromEntries(fd);payload.targets=fd.getAll('target');delete payload.target;
- if(!event&&['person','horse','group'].includes(payload.scope)&&!payload.targets.length){$('calError10').textContent='Bitte Empfänger auswählen.';return;}
+ f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f),payload=Object.fromEntries(fd);payload.targets=fd.getAll('target');delete payload.target;delete payload.horseId;
+ if((!event||event.scope==='self')&&Array.isArray(data.ownHorses))payload.horseIds=fd.getAll('horseId');
+ if(!event&&['person','owners','group'].includes(payload.scope)&&!payload.targets.length){$('calError10').textContent='Bitte Empfänger auswählen.';return;}
  if(event)Object.assign(payload,{id:event.id,revision:event.revision});
  await mutate(event?'edit':'create',payload,$('calError10'),f);
  };
+}
+function horsePicker(selected=[],hint='Wähle die Pferde, die teilnehmen sollen. Andere Besitzer wählen ihre Pferde selbst.'){
+ if(!Array.isArray(data?.ownHorses))return '<p>Neue Pferdezuordnung benötigt SQL 09.</p>';
+ const chosen=new Set(selected.map(h=>h.id)),items=data.ownHorses.filter(h=>idOK(h.id));
+ return '<fieldset><legend>Eigene Pferde zuordnen (optional)</legend><p>'+esc(hint)+'</p>'+
+ (items.length?items.map(h=>'<label class="check"><input name="horseId" type="checkbox" value="'+esc(h.id)+'" '+(chosen.has(h.id)?'checked':'')+'> '+esc(h.name)+'</label>').join(''):'<p>Keine eigenen oder mitbesessenen Pferde zugeordnet.</p>')+'</fieldset>';
+}
+function attachForm(id){
+ const e=events().find(x=>x.id===id);if(!active()||!e||!data?.ownHorses?.length||['self','horse'].includes(e.scope)||!(e.creator||e.mine.some(m=>!m.horse)))return;
+ modal('Eigene Pferde hinzufügen','<form id="calAttach10"><p>'+esc(e.title)+' · '+esc(e.date)+'</p>'+horsePicker([],'Ausgewählte Pferde zusagen. Bereits zugeordnete Pferde bleiben unverändert; eine Absage ist direkt am Pferd möglich.')+'<p id="calError10" role="status"></p><button class="primary full">Pferde zuordnen</button></form>');
+ const f=$('calAttach10');f.onsubmit=async ev=>{ev.preventDefault();const ids=new FormData(f).getAll('horseId');if(!ids.length){$('calError10').textContent='Bitte mindestens ein Pferd auswählen.';return;}await mutate('attach',{id,revision:e.revision,horseIds:ids},$('calError10'),f);};
 }
 async function mutate(op,payload,notice,formEl){
  if(pending||!active())return;pending=true;const gen=generation;if(formEl)formEl.querySelector('button').disabled=true;
@@ -84,7 +106,7 @@ async function feedAction(op){if(pending||!active())return;if(!confirm(op==='fee
  const p=document.createElement('p');p.textContent='Adresse in der Kalender-App als Kalenderabonnement hinzufügen. Nur nach Installation des Kalenderdienstes abrufbar.';el.append(p);
  const b=document.createElement('button');b.textContent='Adresse kopieren';b.onclick=async()=>{try{await navigator.clipboard.writeText(url);toast('Adresse kopiert')}catch{input.select();toast('Adresse manuell kopieren')}};el.append(b);
  }catch{if(gen===generation&&$('calFeed10'))$('calFeed10').textContent='Keine Bestätigung. SQL 08 und Kalenderdienst prüfen.';}finally{pending=false;}}
-root.calendar10={refresh,clear,day,list,form,respond,cancel,exportOne,feedForm,feedCreate:()=>feedAction('feedCreate'),feedRevoke:()=>feedAction('feedRevoke')};
+root.calendar10={refresh,clear,day,list,form,attachForm,respond,cancel,exportOne,feedForm,feedCreate:()=>feedAction('feedCreate'),feedRevoke:()=>feedAction('feedRevoke')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clear();if($('modal')?.open)closeModal();if(adminMode&&view==='calendar'&&$('app'))$('app').replaceChildren();}else if(active())refresh(true)});
 setInterval(()=>{if(active()&&view==='calendar'&&!$('modal').open)refresh()},30000);
 })(window);

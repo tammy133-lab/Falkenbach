@@ -16,5 +16,5 @@ function horseDue10(d){const events=Array.isArray(d.events)?d.events:[], result=
 // Separate read-only projection from the authorized horse-file RPC; never persisted in medical data.
 function horseCalendarAppointments10(items){
  if(!Array.isArray(items))return null;
- return items.filter(x=>x&&x.status==='yes'&&typeof x.title==='string'&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x=>({date:x.date,title:x.title})).sort((a,b)=>a.date.localeCompare(b.date));
+ return items.filter(x=>x&&x.status==='yes'&&typeof x.title==='string'&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x=>({date:x.date,title:x.title,category:typeof x.category==='string'&&x.category.length<=100?x.category:'Sonstiges'})).sort((a,b)=>a.date.localeCompare(b.date));
 }
