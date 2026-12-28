@@ -9,15 +9,24 @@ const idOK=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(v);
 let data=null,generation=0,pending=false,loading=false,error='Kalender wird geladen …',last=0;
 const active=()=>!document.hidden&&(adminMode?!!(typeof ready080!=='undefined'&&ready080&&admin()&&!$('demoShell').hidden):!!(typeof current3!=='undefined'&&current3&&token&&!logoutPending));
 const call=(op,p_data={})=>adminMode?accessRpc090('falk105_calendar_admin',{p_op:op,p_data}):rpc('falk105_calendar_member',{p_token:token,p_op:op,p_data});
-const repaint=()=>{if(active()&&view==='calendar'&&!$('modal').open)(adminMode?render:renderPage)()};
+// The member home also contains the live invitation list. Update that list in
+// place so unrelated open panels and the rest of the start page stay intact.
+const calendarView=()=>view==='calendar'||(!adminMode&&view==='home');
+const repaint=()=>{
+ if(!active()||!calendarView())return;
+ if(!adminMode&&view==='home'){
+  const target=$('calendarList10');
+  if(target)target.innerHTML=list();
+ }else if(!$('modal').open)(adminMode?render:renderPage)();
+};
 function clear(){generation++;data=null;loading=false;last=0;error='Kalender wird geladen …';}
 async function refresh(force=false,paint=true){
- if(!active()||loading||(!force&&Date.now()-last<25000))return;
+ if(!active()||loading||(!force&&Date.now()-last<25000))return false;
  let gen=generation;loading=true;
- try{const x=await call('list');if(gen!==generation||!active())return;
+ try{const x=await call('list');if(gen!==generation||!active())return false;
  if(!x||!Array.isArray(x.events)||!Array.isArray(x.people)||!Array.isArray(x.horses)||!Array.isArray(x.groups))throw Error('Kalenderantwort ungültig');
- data={...x,events:x.events.filter(e=>idOK(e.id)&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Array.isArray(e.mine)&&Array.isArray(e.recipients))};error='';}
- catch{if(gen===generation){data=null;error='Neue Kalenderfunktionen nicht bestätigt. SQL 08 / Verbindung prüfen.'}}
+ data={...x,events:x.events.filter(e=>idOK(e.id)&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Array.isArray(e.mine)&&Array.isArray(e.recipients))};error='';return true;}
+ catch{if(gen===generation){data=null;error='Kalenderdaten nicht bestätigt. Verbindung / SQL 08 und 09 prüfen.'}return false;}
  finally{if(gen===generation){last=Date.now();loading=false;if(paint)repaint();}}
 }
 const quoted=x=>JSON.stringify(String(x));
@@ -90,7 +99,10 @@ function attachForm(id){
 async function mutate(op,payload,notice,formEl){
  if(pending||!active())return;pending=true;const gen=generation;if(formEl)formEl.querySelector('button').disabled=true;
  try{const r=await call(op,payload);if(!r?.ok)throw Error('Nicht bestätigt');if(gen!==generation||!active())return;
- closeModal();clear();await refresh(true);toast('Gespeichert.');
+ closeModal();clear();const nextGen=generation;
+ toast('Gespeichert – Anzeige wird aktualisiert …');
+ const refreshed=await refresh(true);
+ if(nextGen===generation&&active())toast(refreshed?'Gespeichert.':'Gespeichert, aber Anzeige konnte nicht aktualisiert werden. Bitte erneut laden.');
  }catch(e){if(gen===generation&&active()){if(notice&&notice.isConnected)notice.textContent='Nicht gespeichert oder Bestätigung fehlt. '+e.message;else toast('Nicht bestätigt. Bitte aktualisieren.');}}
  finally{pending=false;if(formEl?.isConnected)formEl.querySelector('button').disabled=false;}
 }
@@ -108,5 +120,5 @@ async function feedAction(op){if(pending||!active())return;if(!confirm(op==='fee
  }catch{if(gen===generation&&$('calFeed10'))$('calFeed10').textContent='Keine Bestätigung. SQL 08 und Kalenderdienst prüfen.';}finally{pending=false;}}
 root.calendar10={refresh,clear,day,list,form,attachForm,respond,cancel,exportOne,feedForm,feedCreate:()=>feedAction('feedCreate'),feedRevoke:()=>feedAction('feedRevoke')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clear();if($('modal')?.open)closeModal();if(adminMode&&view==='calendar'&&$('app'))$('app').replaceChildren();}else if(active())refresh(true)});
-setInterval(()=>{if(active()&&view==='calendar'&&!$('modal').open)refresh()},30000);
+setInterval(()=>{if(active()&&calendarView()&&!$('modal').open&&!pending)refresh()},30000);
 })(window);
