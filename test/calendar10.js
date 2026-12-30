@@ -25,7 +25,8 @@ async function refresh(force=false,paint=true){
  let gen=generation;loading=true;
  try{const x=await call('list');if(gen!==generation||!active())return false;
  if(!x||!Array.isArray(x.events)||!Array.isArray(x.people)||!Array.isArray(x.horses)||!Array.isArray(x.groups))throw Error('Kalenderantwort ungültig');
- data={...x,events:x.events.filter(e=>idOK(e.id)&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Array.isArray(e.mine)&&Array.isArray(e.recipients))};error='';return true;}
+ let received14=[],receivedError14=false;if(adminMode){try{const v=await accessRpc090('falk108_admin_calendar_received',{});if(!Array.isArray(v))throw Error('Ungültige Terminfreigabe');received14=v.filter(e=>e&&typeof e.date==='string'&&typeof e.description==='string');}catch{receivedError14=true}}if(gen!==generation||!active())return false;
+ data={...x,received14,receivedError14,events:x.events.filter(e=>idOK(e.id)&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Array.isArray(e.mine)&&Array.isArray(e.recipients))};error='';return true;}
  catch{if(gen===generation){data=null;error='Kalenderdaten nicht bestätigt. Verbindung / SQL 08 und 09 prüfen.'}return false;}
  finally{if(gen===generation){last=Date.now();loading=false;if(paint)repaint();}}
 }
@@ -54,11 +55,12 @@ function eventCard(e){
 }
 const events=()=>data?.events||[];
 function day(d,detail=false){return events().filter(e=>e.date===d&&e.calendarVisible).map(e=>detail?eventCard(e):'<div class="calextra event" title="'+esc(e.title)+'">'+esc(e.title)+'</div>').join('');}
+function receivedList14(){if(!adminMode||!data)return '';return '<details><summary>Persönlich freigegebene Pferdetermine ('+data.received14.length+')</summary>'+(data.receivedError14?'<p>Terminfreigaben nicht bestätigt. Bitte erneut laden.</p>':data.received14.map(e=>'<p>'+esc(e.date)+' · '+esc(e.horse||'')+(e.horse?' · ':'')+esc(e.description)+'</p>').join('')||'<p>Keine Termine freigegeben.</p>')+'</details>';}
 function list(){
  return box('Termine & Einladungen',(data?.canCreate?action('+ Termin erstellen','calendar10.form()','primary full'):'')+
  (data?action('Privaten Kalender abonnieren','calendar10.feedForm()','full'):'')+
  (error?'<p role="status">'+esc(error)+'</p>'+action('Erneut laden','calendar10.refresh(true)','full'):'')+
- (events().map(eventCard).join('')||(!error?'<p>Keine Termine vorhanden.</p>':'')));
+ (events().map(eventCard).join('')||(!error?'<p>Keine Termine vorhanden.</p>':''))+receivedList14());
 }
 function form(id){
  if(!data||!active())return;
