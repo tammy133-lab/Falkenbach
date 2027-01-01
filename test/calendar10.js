@@ -50,6 +50,7 @@ function eventCard(e){
  }
  if(e.creator){out+='<div class="row wrap">'+action('Bearbeiten','calendar10.form('+quoted(e.id)+')')+action('Termin absagen','calendar10.cancel('+quoted(e.id)+')')+'</div>';
  }
+ if(adminMode&&(e.scope!=='self'||e.creator))out+=action('Termin endgültig löschen','calendar10.deletePermanent('+quoted(e.id)+')');
  if(e.response==='yes')out+=action('Einmalig als ICS exportieren','calendar10.exportOne('+quoted(e.id)+')');
  return out+'</div>';
 }
@@ -100,7 +101,7 @@ function attachForm(id){
 }
 async function mutate(op,payload,notice,formEl){
  if(pending||!active())return;pending=true;const gen=generation;if(formEl)formEl.querySelector('button').disabled=true;
- try{const r=await call(op,payload);if(!r?.ok)throw Error('Nicht bestätigt');if(gen!==generation||!active())return;
+ try{const r=await (op==='deletePermanent'&&adminMode?accessRpc090('falk110_admin_delete_calendar',{p_id:payload.id,p_revision:payload.revision}):call(op,payload));if(!r?.ok)throw Error('Nicht bestätigt');if(gen!==generation||!active())return;
  closeModal();clear();const nextGen=generation;
  toast('Gespeichert – Anzeige wird aktualisiert …');
  const refreshed=await refresh(true);
@@ -110,6 +111,7 @@ async function mutate(op,payload,notice,formEl){
 }
 async function respond(id,horse,response){const e=events().find(x=>x.id===id);if(!e?.mine.some(x=>x.horse===horse)||!states[response])return;await mutate('respond',{id,horse,response});}
 async function cancel(id){const e=events().find(x=>x.id===id&&x.creator);if(e&&confirm('Termin für alle Empfänger absagen? Pferdeakteneinträge bleiben erhalten.'))await mutate('cancel',{id,revision:e.revision});}
+async function deletePermanent(id){const e=events().find(x=>x.id===id);if(!adminMode||!active()||!e||(e.scope==='self'&&!e.creator))return;if(confirm('Termin „'+e.title+'“ am '+e.date+' endgültig für alle Empfänger löschen? Rückmeldungen werden ebenfalls entfernt. Unabhängige Pferdeakteneinträge bleiben erhalten.'))await mutate('deletePermanent',{id,revision:e.revision});}
 function exportOne(id){const e=events().find(x=>x.id===id&&x.response==='yes');if(e&&active())calendarExport10.download(e);}
 function feedForm(){if(!data||!active())return;modal('Privater Kalender', '<p>Kalenderabonnement: Nur zugesagte Termine und eigene fest übernommene Dienste. Änderungen werden vom Kalenderanbieter bei dessen nächstem Abruf übernommen. Den persönlichen Link vertraulich halten.</p><p>Die neue Adresse ersetzt eine bereits angelegte Adresse.</p><div id="calFeed10" role="status"></div>'+action('Neuen privaten Link erzeugen','calendar10.feedCreate()','primary full')+action('Abonnement-Link widerrufen','calendar10.feedRevoke()','full'));}
 async function feedAction(op){if(pending||!active())return;if(!confirm(op==='feedCreate'?'Neuen geheimen Kalenderlink erzeugen? Ein bisheriger Link wird ungültig.':'Kalenderlink widerrufen?'))return;
@@ -120,7 +122,7 @@ async function feedAction(op){if(pending||!active())return;if(!confirm(op==='fee
  const p=document.createElement('p');p.textContent='Adresse in der Kalender-App als Kalenderabonnement hinzufügen. Nur nach Installation des Kalenderdienstes abrufbar.';el.append(p);
  const b=document.createElement('button');b.textContent='Adresse kopieren';b.onclick=async()=>{try{await navigator.clipboard.writeText(url);toast('Adresse kopiert')}catch{input.select();toast('Adresse manuell kopieren')}};el.append(b);
  }catch{if(gen===generation&&$('calFeed10'))$('calFeed10').textContent='Keine Bestätigung. SQL 08 und Kalenderdienst prüfen.';}finally{pending=false;}}
-root.calendar10={refresh,clear,day,list,form,attachForm,respond,cancel,exportOne,feedForm,feedCreate:()=>feedAction('feedCreate'),feedRevoke:()=>feedAction('feedRevoke')};
+root.calendar10={refresh,clear,day,list,form,attachForm,respond,cancel,deletePermanent,exportOne,feedForm,feedCreate:()=>feedAction('feedCreate'),feedRevoke:()=>feedAction('feedRevoke')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clear();if($('modal')?.open)closeModal();if(adminMode&&view==='calendar'&&$('app'))$('app').replaceChildren();}else if(active())refresh(true)});
 setInterval(()=>{if(active()&&calendarView()&&!$('modal').open&&!pending)refresh()},30000);
 })(window);
