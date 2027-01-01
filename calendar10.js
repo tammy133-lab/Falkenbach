@@ -8,17 +8,17 @@ const states={yes:'Angenommen',maybe:'Offen',no:'Abgelehnt'};
 const idOK=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(v);
 let data=null,generation=0,pending=false,loading=false,error='Kalender wird geladen …',last=0;
 // KAL-018: UI-only expansion preferences, never stored or sent to the server.
-const openedCards18=new Set();
+const openedCards18=new Map();
 const active=()=>!document.hidden&&(adminMode?!!(typeof ready080!=='undefined'&&ready080&&admin()&&!$('demoShell').hidden):!!(typeof current3!=='undefined'&&current3&&token&&!logoutPending));
 const call=(op,p_data={})=>adminMode?accessRpc090('falk105_calendar_admin',{p_op:op,p_data}):rpc('falk105_calendar_member',{p_token:token,p_op:op,p_data});
 // The member home also contains the live invitation list. Update that list in
 // place so unrelated open panels and the rest of the start page stay intact.
-const calendarView=()=>view==='calendar'||(!adminMode&&view==='home');
+const calendarView=()=>view==='calendar'||view==='home';
 const repaint=()=>{
  if(!active()||!calendarView())return;
- if(!adminMode&&view==='home'){
+ if(view==='home'){
   const target=$('calendarList10');
-  if(target)target.innerHTML=list();
+  if(target)target.innerHTML=list(true);
  }else if(!$('modal').open)(adminMode?render:renderPage)();
 };
 function clear(){generation++;data=null;loading=false;last=0;error='Kalender wird geladen …';openedCards18.clear();}
@@ -28,7 +28,7 @@ async function refresh(force=false,paint=true){
  try{const x=await call('list');if(gen!==generation||!active())return false;
  if(!x||!Array.isArray(x.events)||!Array.isArray(x.people)||!Array.isArray(x.horses)||!Array.isArray(x.groups))throw Error('Kalenderantwort ungültig');
  let received14=[],receivedError14=false;if(adminMode){try{const v=await accessRpc090('falk108_admin_calendar_received',{});if(!Array.isArray(v))throw Error('Ungültige Terminfreigabe');received14=v.filter(e=>e&&typeof e.date==='string'&&typeof e.description==='string');}catch{receivedError14=true}}if(gen!==generation||!active())return false;
- data={...x,received14,receivedError14,events:x.events.filter(e=>idOK(e.id)&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Array.isArray(e.mine)&&Array.isArray(e.recipients))};error='';const compactIds=new Set(data.events.filter(canCompact18).map(e=>e.id));for(const key of openedCards18)if(!compactIds.has(key.slice(key.indexOf(':')+1)))openedCards18.delete(key);return true;}
+ data={...x,received14,receivedError14,events:x.events.filter(e=>idOK(e.id)&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&Array.isArray(e.mine)&&Array.isArray(e.recipients))};error='';const compactIds=new Set(data.events.filter(canFold20).map(e=>e.id));for(const key of openedCards18.keys())if(key!=='history'&&!key.startsWith('legacy:')&&!compactIds.has(key.slice(key.indexOf(':')+1)))openedCards18.delete(key);return true;}
  catch{if(gen===generation){data=null;error='Kalenderdaten nicht bestätigt. Verbindung / SQL 08 und 09 prüfen.'}return false;}
  finally{if(gen===generation){last=Date.now();loading=false;if(paint)repaint();}}
 }
@@ -37,32 +37,57 @@ const action=(t,js,cls='mini')=>'<button type="button" class="'+cls+'" onclick="
 const decided18=v=>v==='yes'||v==='no';
 const valid18=v=>decided18(v)||v==='maybe';
 const compactLabel18=v=>({yes:'Zugesagt',no:'Abgesagt',maybe:'Offen'})[v];
-function canCompact18(e){
- // A missing/unknown flag or required response is never hidden.
- if(!e.mine.length||e.mine.some(m=>!m||m.required!==false||!valid18(m.answer)||(m.horse&&!valid18(m.status))))return false;
- if(e.creator&&e.recipients.some(r=>!r||r.required!==false))return false;
- return e.mine.some(m=>decided18(m.answer)||(m.horse&&decided18(m.status)));
+function ownPending20(e){return e.mine.some(m=>!m||m.required!==false||!valid18(m.answer)||(m.horse&&!valid18(m.status)));}
+function ownDecision20(e){return e.mine.some(m=>m&&(decided18(m.answer)||(m.horse&&decided18(m.status))));}
+function creatorPending20(e){return e.creator&&e.recipients.some(r=>!r||r.required!==false);}
+function canFold20(e){
+ // A required own response must always stay visible. A creator's other recipients
+ // are not their own response obligation; their count remains in the summary.
+ return !ownPending20(e)&&(ownDecision20(e)||e.creator||e.mine.length>0);
 }
+function defaultClosed20(e){
+ return canFold20(e)&&(ownDecision20(e)||e.creator&&e.scope!=='self'&&e.recipients.length>0&&!creatorPending20(e));
+}
+function statusTag20(text,tone='neutral'){return '<span class="cal18-status cal18-'+tone+'">'+esc(text)+'</span>';}
 function statusSummary18(e){
- return e.mine.map(m=>{
-  if(!m.horse)return '<span class="cal18-status '+(m.answer==='yes'?'cal18-yes':m.answer==='no'?'cal18-no':'cal18-neutral')+'">'+esc(decided18(m.answer)?compactLabel18(m.answer):'Persönlich: keine weitere Antwort nötig')+'</span>';
-  // Personal reply is NOT the effective horse decision (primary owner prevails).
-  return '<span class="cal18-status cal18-neutral">'+esc(m.horseName||'Pferd')+': '+esc('Pferdestatus '+compactLabel18(m.status))+' · '+esc(decided18(m.answer)?'eigene Antwort '+compactLabel18(m.answer):'keine weitere Antwort nötig')+'</span>';
- }).join('');
+ let out='',horse=e.mine.filter(m=>m.horse),personal=e.mine.find(m=>!m.horse);
+ if(personal&&decided18(personal.answer))out+=statusTag20(compactLabel18(personal.answer),personal.answer);
+ if(horse.length){
+  const count=v=>horse.filter(m=>m.status===v).length;
+  out+=statusTag20('Pferde: '+[['yes','zugesagt'],['no','abgesagt'],['maybe','offen']].filter(([v])=>count(v)).map(([v,t])=>count(v)+' '+t).join(' · '));
+  const distinct=horse.filter(m=>decided18(m.answer)&&m.answer!==m.status).length;
+  if(distinct)out+=statusTag20(distinct+' eigene Pferdeantwort'+(distinct===1?' weicht':'en weichen')+' ab');
+ }
+ if(personal&&!decided18(personal.answer)&&personal.required===false&&!horse.length)out+=statusTag20('Keine weitere Antwort nötig');
+ if(e.creator&&e.scope!=='self'){
+  const n=e.recipients.filter(r=>r?.required!==false).length;
+  out+=statusTag20('Rückmeldungen: '+n+' offen',n?'neutral':'yes');
+ }
+ return out||statusTag20(e.creator?'Eigener Termin':'Keine weitere Antwort nötig');
 }
-function toggleCard18(ev,summary){
- // Only explicit user input alters the in-memory preference; native initial
- // toggle events or rerenders must not overwrite it.
+function toggleCard18(summary){
+ // Record the preference before the browser's native details toggle. No
+ // preventDefault: Safari and keyboard activation work natively.
  const card=summary?.parentElement;
  if(!card||card.tagName!=='DETAILS'||!card.dataset.cal18Key)return;
- ev.preventDefault();card.open=!card.open;
- if(card.open)openedCards18.add(card.dataset.cal18Key);
- else openedCards18.delete(card.dataset.cal18Key);
+ openedCards18.set(card.dataset.cal18Key,!card.open);
+}
+function foldCardStart20(e,key,status,defaultClosed){
+ const open=openedCards18.has(key)?openedCards18.get(key):!defaultClosed;
+ return '<details class="alert neutral cal18-card" data-cal18-key="'+esc(key)+'"'+(open?' open':'')+'><summary onclick="calendar10.toggleCard18(this)"><span class="cal18-head"><strong>'+esc(e.title)+'</strong><span class="cal18-date">'+esc(e.date)+' · '+esc(e.time)+' Uhr</span><span class="cal18-statuses">'+status+'</span></span></summary><div class="cal18-body">';
+}
+function legacyCard20(e,answer,body){
+ if(!decided18(answer))return body;
+ const key='legacy:'+e.id;
+ // Preserve original actions and contents, but use the same compact component.
+ const prefix='<div class="alert neutral">',suffix='</div>';
+ if(!body.startsWith(prefix)||!body.endsWith(suffix))return body;
+ return foldCardStart20(e,key,statusTag20(compactLabel18(answer),answer),true)+body.slice(prefix.length,-suffix.length)+'</div></details>';
 }
 function eventCard(e,where='list'){
- const key=where+':'+e.id,compact=canCompact18(e);
+ const key=where+':'+e.id,compact=canFold20(e);
  if(!compact)openedCards18.delete(key);
- let out=compact?'<details class="alert neutral cal18-card" data-cal18-key="'+esc(key)+'"'+(openedCards18.has(key)?' open':'')+'><summary onclick="calendar10.toggleCard18(event,this)"><span class="cal18-head"><strong>'+esc(e.title)+'</strong><span class="cal18-date">'+esc(e.date)+' · '+esc(e.time)+' Uhr</span><span class="cal18-statuses">'+statusSummary18(e)+'</span></span></summary><div class="cal18-body"><small>'+esc(labels[e.scope]||e.scope)+' · '+esc(e.type)+'</small><p>'+esc(e.text)+'</p>':'<div class="alert neutral"><small>'+esc(labels[e.scope]||e.scope)+' · '+esc(e.type)+'</small><h3>'+esc(e.title)+'</h3><p>'+esc(e.date)+' · '+esc(e.time)+' Uhr</p><p>'+esc(e.text)+'</p>';
+ let out=compact?foldCardStart20(e,key,statusSummary18(e),defaultClosed20(e))+'<small>'+esc(labels[e.scope]||e.scope)+' · '+esc(e.type)+'</small><p>'+esc(e.text)+'</p>':'<div class="alert neutral"><small>'+esc(labels[e.scope]||e.scope)+' · '+esc(e.type)+'</small><h3>'+esc(e.title)+'</h3><p>'+esc(e.date)+' · '+esc(e.time)+' Uhr</p><p>'+esc(e.text)+'</p>';
  if(e.scope==='self'&&e.creator&&Array.isArray(e.privateHorses)&&e.privateHorses.length)out+='<p><b>Zugeordnete Pferde:</b> '+e.privateHorses.map(h=>esc(h.name)).join(', ')+'</p>';
  if(e.deadline)out+='<small>Rückmeldefrist: '+esc(e.deadline)+'</small>';
  for(const m of e.mine){
@@ -86,11 +111,36 @@ function eventCard(e,where='list'){
 const events=()=>data?.events||[];
 function day(d,detail=false){return events().filter(e=>e.date===d&&e.calendarVisible).map(e=>detail?eventCard(e,'day'):'<div class="calextra event" title="'+esc(e.title)+'">'+esc(e.title)+'</div>').join('');}
 function receivedList14(){if(!adminMode||!data)return '';return '<details><summary>Persönlich freigegebene Pferdetermine ('+data.received14.length+')</summary>'+(data.receivedError14?'<p>Terminfreigaben nicht bestätigt. Bitte erneut laden.</p>':data.received14.map(e=>'<p>'+esc(e.date)+' · '+esc(e.horse||'')+(e.horse?' · ':'')+esc(e.description)+'</p>').join('')||'<p>Keine Termine freigegeben.</p>')+'</details>';}
-function list(){
+function today20(){
+ const key=!adminMode&&typeof current3!=='undefined'&&current3?.today?current3.today:typeof today==='function'?today():new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Berlin'});
+ return key;
+}
+function addDays20(d,n){return new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);}
+function list(homeView=false){
+ const now=today20(),end=addDays20(now,6);
+ const legacy=typeof legacyCalendarEvents20==='function'?legacyCalendarEvents20():[];
+ const rows=[
+  ...events().map(e=>({event:e,kind:'new',pending:ownPending20(e),declined:e.response==='no'&&!ownPending20(e)})),
+  ...legacy.map(x=>({event:x.event,kind:'legacy',pending:x.required===true,declined:x.answer==='no'}))
+ ].filter(x=>x.event&&typeof x.event.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.event.date));
+ rows.sort((a,b)=>(a.event.date+' '+(a.event.time||'')).localeCompare(b.event.date+' '+(b.event.time||''))||String(a.event.id).localeCompare(String(b.event.id)));
+ const draw=x=>x.kind==='new'?eventCard(x.event,homeView?'home':'list'):eventHtml(x.event);
+ const errorHtml=error?'<p role="status">'+esc(error)+'</p>'+action('Erneut laden','calendar10.refresh(true)','full'):'';
+ if(homeView){
+  const current=rows.filter(x=>x.event.date>=now&&!x.declined);
+  const pendingRows=current.filter(x=>x.pending),upcoming=current.filter(x=>!x.pending&&x.event.date<=end);
+  return box('Termine',errorHtml+
+   (pendingRows.length?'<h3>Offene Rückmeldungen ('+pendingRows.length+')</h3>'+pendingRows.map(draw).join(''):'')+
+   (upcoming.length?'<h3>Nächste 7 Tage</h3>'+upcoming.map(draw).join(''):'')+
+   (!pendingRows.length&&!upcoming.length&&!error?'<p class="muted">Keine offenen Rückmeldungen oder bevorstehenden Termine.</p>':'')+
+   action('Zum Kalender',"switchView('calendar')",'full'));
+ }
+ const upcoming=rows.filter(x=>x.event.date>=now),past=rows.filter(x=>x.event.date<now);
  return box('Termine & Einladungen',(data?.canCreate?action('+ Termin erstellen','calendar10.form()','primary full'):'')+
- (data?action('Privaten Kalender abonnieren','calendar10.feedForm()','full'):'')+
- (error?'<p role="status">'+esc(error)+'</p>'+action('Erneut laden','calendar10.refresh(true)','full'):'')+
- (events().map(e=>eventCard(e,'list')).join('')||(!error?'<p>Keine Termine vorhanden.</p>':''))+receivedList14());
+ action('Meine Stalldienste exportieren','dutyExportForm20()','full')+errorHtml+
+ upcoming.map(draw).join('')+
+ (past.length?'<details class="panel cal20-history" data-cal18-key="history"'+(openedCards18.get('history')?' open':'')+'><summary onclick="calendar10.toggleCard18(this)">Vergangene Termine ('+past.length+')</summary>'+past.slice().reverse().map(draw).join('')+'</details>':'')+
+ (!rows.length&&!error?'<p>Keine Termine vorhanden.</p>':'')+receivedList14());
 }
 function form(id){
  if(!data||!active())return;
@@ -151,7 +201,7 @@ async function feedAction(op){if(pending||!active())return;if(!confirm(op==='fee
  const p=document.createElement('p');p.textContent='Adresse in der Kalender-App als Kalenderabonnement hinzufügen. Nur nach Installation des Kalenderdienstes abrufbar.';el.append(p);
  const b=document.createElement('button');b.textContent='Adresse kopieren';b.onclick=async()=>{try{await navigator.clipboard.writeText(url);toast('Adresse kopiert')}catch{input.select();toast('Adresse manuell kopieren')}};el.append(b);
  }catch{if(gen===generation&&$('calFeed10'))$('calFeed10').textContent='Keine Bestätigung. SQL 08 und Kalenderdienst prüfen.';}finally{pending=false;}}
-root.calendar10={refresh,clear,day,list,toggleCard18,form,attachForm,respond,cancel,deletePermanent,exportOne,feedForm,feedCreate:()=>feedAction('feedCreate'),feedRevoke:()=>feedAction('feedRevoke')};
+root.calendar10={buildVersion:'R7.6.2.1',refresh,clear,day,list,toggleCard18,legacyCard20,form,attachForm,respond,cancel,deletePermanent,exportOne,feedForm,feedCreate:()=>feedAction('feedCreate'),feedRevoke:()=>feedAction('feedRevoke')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clear();if($('modal')?.open)closeModal();if(adminMode&&view==='calendar'&&$('app'))$('app').replaceChildren();}else if(active())refresh(true)});
 setInterval(()=>{if(active()&&calendarView()&&!$('modal').open&&!pending)refresh()},30000);
 })(window);

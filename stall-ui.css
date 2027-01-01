@@ -79,3 +79,10 @@ body:has(.calroot) .demo{background:#f2f4ef;border-radius:4px}
 .cal18-yes{background:#e8f2e8;color:#23613d}.cal18-no{background:#fce8e4;color:#a8312b}.cal18-neutral{background:#e5ebe3;color:var(--ink)}
 .cal18-card[open]>summary{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .cal18-body{min-width:0}
+
+/* KAL-020: reliably compact even under other shared layout styles. */
+details.cal18-card:not([open])>.cal18-body{display:none!important}
+.cal18-card>summary{cursor:pointer;min-height:44px}
+.cal18-card>summary:after{font-size:22px}
+.cal20-history{margin-top:14px}
+.cal20-history>summary{min-height:44px}

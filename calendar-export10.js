@@ -26,6 +26,18 @@ function adminDuties(state,actor,start,end,onlyKey=''){
  if(typeof actor!=='string'||!actor||!state?.shifts||!Array.isArray(state.cfg?.feedings))throw Error('Keine bestätigten Stalldaten');
  return Object.entries(state.shifts).filter(([k,v])=>v?.user===actor&&selected(k,start,end,onlyKey)).map(([k])=>{const f=state.cfg.feedings.find(a=>a.id===k.split('|')[1]);return dutyItem(k,f,f?.from,f?.to)});
 }
+// KAL-019: administrator can read every future assigned duty from the
+// confirmed full stall state; member projections remain limited to 31 days.
+function adminDutiesAll(state,actor,start){
+ if(!dateOK(start)||typeof actor!=='string'||!actor||!state?.shifts||!Array.isArray(state.cfg?.feedings))throw Error('Keine bestätigten Stalldaten');
+ return Object.entries(state.shifts).filter(([k,v])=>v?.user===actor&&keyOK(k)&&k.split('|')[0]>=start).map(([k])=>{const f=state.cfg.feedings.find(a=>a.id===k.split('|')[1]);return dutyItem(k,f,f?.from,f?.to)});
+}
+function dutyRanges20(start,end){
+ if(!dateOK(start)||!dateOK(end)||start>end||Date.parse(end)-Date.parse(start)>365*86400000)throw Error('Bitte einen Exportzeitraum von höchstens 366 Tagen wählen.');
+ const ranges=[],iso=t=>new Date(t).toISOString().slice(0,10),last=Date.parse(end),day=86400000;
+ for(let a=Date.parse(start);a<=last;a+=31*day)ranges.push([iso(a),iso(Math.min(a+30*day,last))]);
+ return ranges;
+}
 function memberDuties(projection,start,end,onlyKey=''){
  rangeOK(start,end,onlyKey);
  if(!projection?.ok||projection.start!==start||!Array.isArray(projection.duties)||!Array.isArray(projection.feedings))throw Error('Keine bestätigten Stalldaten');
@@ -51,5 +63,5 @@ function downloadDuties(events){
  const url=URL.createObjectURL(new Blob([buildDuties(events)],{type:'text/calendar;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download='Falkenbach-Stalldienste.ics';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-const api={build,download,adminDuties,memberDuties,buildDuties,downloadDuties};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.calendarExport10=api;
+const api={buildVersion:'R7.6.2.1',build,download,adminDuties,adminDutiesAll,dutyRanges20,memberDuties,buildDuties,downloadDuties};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.calendarExport10=api;
 })(globalThis);
